@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 지구본 육각 영토 전쟁 - v3</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: #060d18;
+      color: #eef4f8;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    header {
+      background: #0f1d2e;
+      border-bottom: 1px solid #1e3552;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 10;
+    }
+    .title-box { font-weight: 700; font-size: 16px; color: #7cc4ff; }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .stat-pill {
+      background: #060d18;
+      border: 1px solid #264266;
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .war-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .war-on { background: #b91c1c; color: #fff; }
+    .war-off { background: #1e3a5f; color: #93c5fd; }
+
+    main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    #globe-container {
+      flex: 1;
+      position: relative;
+      background: radial-gradient(circle at center, #0e223d 0%, #050a12 75%);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      user-select: none;
+    }
+    #globe-container:active { cursor: grabbing; }
+    canvas#globe-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .hint-badge {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      background: rgba(15, 29, 46, 0.85);
+      border: 1px solid #264266;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+
+    aside {
+      width: 310px;
+      flex-shrink: 0;
+      background: #0d1a2b;
+      border-left: 1px solid #1e3552;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .card {
+      background: #13253d;
+      border: 1px solid #244063;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .card h3 {
+      margin: 0 0 8px 0;
+      font-size: 14px;
+      color: #93c5fd;
+    }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 5px;
+      color: #d6e4f0;
+    }
+    button {
+      width: 100%;
+      padding: 8px 10px;
+      margin-top: 6px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+    }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+    button:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+    .btn-green { background: #059669; }
+    .btn-amber { background: #d97706; }
+    .btn-red { background: #dc2626; }
+    .btn-row { display: flex; gap: 6px; }
+    .btn-row button { flex: 1; }
+
+    #log {
+      font-size: 12px;
+      line-height: 1.45;
+      max-height: 160px;
+      overflow-y: auto;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-item {
+      background: #08121f;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border-left: 3px solid #38bdf8;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: #b6c9dc;
+    }
+    .legend span { display: flex; align-items: center; gap: 4px; }
+    .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    @media (max-width: 860px) {
+      main { flex-direction: column; }
+      #globe-container { height: 55vh; }
+      aside { width: 100%; height: 45vh; border-left: none; border-top: 1px solid #1e3552; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title-box">🌍 3D 지구본 영토 전쟁 (v3)</div>
+    <div class="stats">
+      <div class="stat-pill">💰 골드: <b id="stat-gold">500</b></div>
+      <div class="stat-pill">⛏️ 광물: <b id="stat-ore">0</b></div>
+      <div class="stat-pill">⚔️ 무기: <b id="stat-weapon">0</b></div>
+      <div class="stat-pill">🛡️ 보호구: <b id="stat-armor">0</b></div>
+      <div class="stat-pill">⭐ A급 방어구: <b id="stat-a-armor">0</b></div>
+      <div class="stat-pill">🚩 내 영토: <b id="stat-tiles">0</b></div>
+      <div id="war-status" class="war-badge war-off">평화 시간</div>
+    </div>
+  </header>
+
+  <main>
+    <div id="globe-container">
+      <canvas id="globe-canvas"></canvas>
+      <div class="hint-badge">🖱️ 드래그: 지구본 회전 &nbsp;|&nbsp; 🔍 휠: 확대/축소 &nbsp;|&nbsp; 클릭: 영토 선택</div>
+    </div>
+
+    <aside>
+      <div class="card">
+        <h3>선택한 영토 정보</h3>
+        <div id="tile-info">
+          <p style="font-size:13px; color:#94a3b8; margin:0;">
+            지구본을 돌려서 원하는 육지 타일을 클릭하세요!<br>
+            처음 클릭한 빈 육지 타일이 <b>시작 본진</b>이 됩니다.
+          </p>
+        </div>
+        <div id="tile-actions"></div>
+      </div>
+
+      <div class="card">
+        <h3>테스트 컨트롤</h3>
+        <div class="info-row">
+          <span>침략 가능 시간</span>
+          <span id="war-hours-label">19:00 ~ 22:00</span>
+        </div>
+        <button id="toggle-war-btn" class="btn-amber">테스트용: 전쟁 타임 강제 전환</button>
+        <button id="bonus-gold-btn" class="btn-green">테스트용: +200 골드 받기</button>
+        <div style="margin-top:8px;" class="legend">
+          <span><i class="dot" style="background:#3b82f6"></i>내 영토</span>
+          <span><i class="dot" style="background:#ef4444"></i>상대(AI)</span>
+          <span><i class="dot" style="background:#f59e0b"></i>DMZ</span>
+          <span>⛏️폐광산</span>
+          <span>🏭폐공장</span>
+          <span>🏥폐병원</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>진행 로그</h3>
+        <div id="log"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const CONFIG = {
+      START_GOLD: 500,
+      EXPAND_COST: 30,
+      MINE_COST: 150,
+      FACTORY_COST: 200,
+      HOSPITAL_COST: 30,
+      CRAFT_ORE_COST: 5,
+      FACILITY_COUNT: 5,
+      WAR_START_HOUR: 19,
+      WAR_END_HOUR: 22,
+      MINE_INTERVAL_MS: 60000,
+      PASSIVE_GOLD_PER_TILE: 5
+    };
+
+    const state = {
+      gold: CONFIG.START_GOLD,
+      ore: 0,
+      weapon: 0,
+      armor: 0,
+      aArmor: 0,
+      started: false,
+      selectedId: null,
+      forceWarTime: false,
+      tiles: [],
+      tileMap: new Map()
+    };
+
+    /* ======================================================
+       3D 지구본 & 고밀도 타일 (48 x 24 = 1,152개 타일)
+       ====================================================== */
+    const COLS = 48; // 경도 방향
+    const ROWS = 24; // 위도 방향
+
+    // 대략적인 실제 지구 대륙 판별 함수 (위도 lat: -90~90, 경도 lon: -180~180)
+    function isEarthLand(lat, lon) {
+      // 북아메리카
+      if (lat > 18 && lat < 72 && lon > -165 && lon < -55) {
+        if (lat < 30 && lon < -120) return false;
+        if (lat > 52 && lon > -78) return false;
+        return true;
+      }
+      // 남아메리카
+      if (lat > -54 && lat <= 14 && lon > -82 && lon < -35) {
+        if (lat < -20 && lon > -55) return false;
+        if (lat > 0 && lon < -78) return false;
+        return true;
+      }
+      // 그린란드
+      if (lat > 60 && lat < 82 && lon > -52 && lon < -18) return true;
+      // 유럽
+      if (lat > 36 && lat < 70 && lon > -10 && lon < 40) {
+        if (lat < 45 && lon > 30) return false;
+        return true;
+      }
+      // 아프리카
+      if (lat > -35 && lat <= 35 && lon > -17 && lon < 51) {
+        if (lat < 5 && lon < 8) return false;
+        if (lat > 15 && lon > 35 && lat < 30) return false; // 홍해
+        return true;
+      }
+      // 아시아
+      if (lat > 8 && lat < 75 && lon >= 40 && lon < 145) {
+        if (lat < 20 && lon > 60 && lon < 72) return false;
+        if (lat < 18 && lon > 82 && lon < 98) return false;
+        return true;
+      }
+      // 한반도 / 일본 근처 강조
+      if (lat >= 33 && lat <= 43 && lon >= 124 && lon <= 131) return true;
+      if (lat >= 31 && lat <= 45 && lon >= 132 && lon <= 145) return true;
+      // 동남아 / 인도네시아
+      if (lat > -8 && lat <= 10 && lon > 95 && lon < 135) return ((Math.round(lat + lon) % 2) === 0);
+      // 호주
+      if (lat > -40 && lat < -11 && lon > 113 && lon < 154) return true;
+      // 남극
+      if (lat < -68) return true;
+      return false;
+    }
+
+    // 위도/경도 -> 3D 구면 좌표 (반지름 1)
+    function latLonToVec3(latDeg, lonDeg) {
+      const lat = latDeg * Math.PI / 180;
+      const lon = lonDeg * Math.PI / 180;
+      return {
+        x: Math.cos(lat) * Math.sin(lon),
+        y: Math.sin(lat),
+        z: Math.cos(lat) * Math.cos(lon)
+      };
+    }
+
+    // 카메라 회전 행렬 적용
+    let rotY = -2.2; // 초기 시점: 동아시아(한국) 근처가 보이도록
+    let rotX = 0.45;
+    let zoom = 1.0;
+
+    function rotateVec(v) {
+      // Y축 회전 (좌우 드래그)
+      const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+      const x1 = v.x * cosY + v.z * sinY;
+      const z1 = -v.x * sinY + v.z * cosY;
+      // X축 회전 (상하 드래그)
+      const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+      const y2 = v.y * cosX - z1 * sinX;
+      const z2 = v.y * sinX + z1 * cosX;
+      return { x: x1, y: y2, z: z2 };
+    }
+
+    function initMap() {
+      const landTiles = [];
+      for (let r = 0; r < ROWS; r++) {
+        // 위도: 북극(+85) ~ 남극(-85)
+        const lat = 82 - (r / (ROWS - 1)) * 164;
+        for (let c = 0; c < COLS; c++) {
+          // 육각형 격자처럼 짝수/홀수 줄 반 칸씩 어긋나게 배치
+          const lonOffset = (r % 2 === 1) ? (360 / COLS) / 2 : 0;
+          let lon = -180 + (c / COLS) * 360 + lonOffset;
+          if (lon > 180) lon -= 360;
+
+          const isLand = isEarthLand(lat, lon);
+          const tile = {
+            id: `${c},${r}`,
+            col: c,
+            row: r,
+            lat,
+            lon,
+            vec: latLonToVec3(lat, lon),
+            isLand,
+            owner: null,
+            facility: null,
+            workers: 0,
+            factoryOwned: false,
+            screenX: 0,
+            screenY: 0,
+            screenR: 0,
+            visible: false
+          };
+          state.tiles.push(tile);
+          state.tileMap.set(tile.id, tile);
+          if (isLand) landTiles.push(tile);
+        }
+      }
+
+      // 테스트용 AI(상대) 영토 3칸 배치
+      const aiTargets = landTiles.filter(t => t.lat > 35 && t.lat < 50 && t.lon > 100 && t.lon < 120).slice(0, 3);
+      for (const t of aiTargets) t.owner = "ai";
+
+      // 폐광산, 폐공장, 폐병원 각 5개씩 고르게 분포
+      const shuffled = landTiles.filter(t => !t.owner).sort(() => Math.random() - 0.5);
+      const types = [
+        ...Array(CONFIG.FACILITY_COUNT).fill("mine"),
+        ...Array(CONFIG.FACILITY_COUNT).fill("factory"),
+        ...Array(CONFIG.FACILITY_COUNT).fill("hospital")
+      ];
+      for (const type of types) {
+        let picked = shuffled.find(t => {
+          if (t.facility) return false;
+          return landTiles.every(other => {
+            if (!other.facility) return true;
+            const dLat = Math.abs(other.lat - t.lat);
+            const dLon = Math.abs(other.lon - t.lon);
+            return Math.hypot(dLat, dLon) > 22;
+          });
+        }) || shuffled.find(t => !t.facility);
+        if (picked) picked.facility = type;
+      }
+
+      resizeCanvas();
+      renderGlobe();
+      updateUI();
+      addLog(`총 ${state.tiles.length}개 타일(육지 ${landTiles.length}개) 지구본 생성 완료!`);
+      addLog("지구본을 돌려서 시작할 육지 타일 1개를 클릭하세요.");
+    }
+
+    function getNeighbors(tile) {
+      const list = [];
+      for (const other of state.tiles) {
+        if (!other.isLand || other.id === tile.id) continue;
+        const d = Math.hypot(other.vec.x - tile.vec.x, other.vec.y - tile.vec.y, other.vec.z - tile.vec.z);
+        if (d < 0.23) list.push(other);
+      }
+      return list;
+    }
+
+    function isAdjacentToMe(tile) {
+      return getNeighbors(tile).some(n => n.owner === "me");
+    }
+
+    const canvas = document.getElementById("globe-canvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+      const box = document.getElementById("globe-container");
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = box.clientWidth * dpr;
+      canvas.height = box.clientHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function drawHex(cx, cy, r) {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 180) * (60 * i - 30);
+        const x = cx + r * Math.cos(a);
+        const y = cy + r * Math.sin(a);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+
+    function renderGlobe() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const radius = Math.min(w, h) * 0.42 * zoom;
+
+      // 지구본 바다 배경 구체
+      const grad = ctx.createRadialGradient(cx - radius * 0.3, cy - radius * 0.3, radius * 0.1, cx, cy, radius);
+      grad.addColorStop(0, "#1d4f82");
+      grad.addColorStop(0.65, "#0d2948");
+      grad.addColorStop(1, "#061529");
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(124, 196, 255, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 깊이(z) 기준 정렬
+      const drawList = [];
+      for (const t of state.tiles) {
+        const rv = rotateVec(t.vec);
+        if (rv.z > -0.05) {
+          t.visible = true;
+          t.screenX = cx + rv.x * radius;
+          t.screenY = cy - rv.y * radius;
+          t.screenR = Math.max(4, (radius * 0.058) * (0.65 + 0.35 * rv.z));
+          drawList.push({ tile: t, z: rv.z });
+        } else {
+          t.visible = false;
+        }
+      }
+      drawList.sort((a, b) => a.z - b.z);
+
+      for (const { tile: t, z } of drawList) {
+        if (!t.isLand) {
+          // 바다는 은은한 점으로만 표시해 육지가 또렷하게 보이도록
+          ctx.beginPath();
+          ctx.arc(t.screenX, t.screenY, 1.2, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(120, 180, 240, ${0.15 * z})`;
+          ctx.fill();
+          continue;
+        }
+
+        drawHex(t.screenX, t.screenY, t.screenR);
+        let fill = "#2e6b4f";
+        let stroke = "#1a3f2f";
+        if (t.owner === "me") { fill = "#2563eb"; stroke = "#93c5fd"; }
+        if (t.owner === "ai") { fill = "#dc2626"; stroke = "#fca5a5"; }
+        if (t.owner === "dmz") { fill = "#d97706"; stroke = "#fde68a"; }
+
+        ctx.fillStyle = fill;
+        ctx.globalAlpha = 0.45 + 0.55 * z;
+        ctx.fill();
+        ctx.lineWidth = (state.selectedId === t.id) ? 3 : 1;
+        ctx.strokeStyle = (state.selectedId === t.id) ? "#facc15" : stroke;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        let icon = "";
+        if (t.owner === "dmz") icon = "🕊️";
+        else if (t.facility === "mine") icon = "⛏️";
+        else if (t.facility === "factory") icon = "🏭";
+        else if (t.facility === "hospital") icon = "🏥";
+
+        if (icon && z > 0.15) {
+          ctx.font = `${Math.max(10, t.screenR * 1.1)}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(icon, t.screenX, t.screenY);
+        }
+      }
+    }
+
+    // 드래그 회전 & 클릭 판별
+    let isDragging = false;
+    let movedDist = 0;
+    let lastX = 0, lastY = 0;
+
+    canvas.addEventListener("pointerdown", e => {
+      isDragging = true;
+      movedDist = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener("pointermove", e => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      movedDist += Math.hypot(dx, dy);
+      rotY += dx * 0.008;
+      rotX = Math.max(-1.35, Math.min(1.35, rotX + dy * 0.008));
+      lastX = e.clientX;
+      lastY = e.clientY;
+      renderGlobe();
+    });
+    window.addEventListener("pointerup", e => {
+      if (!isDragging) return;
+      isDragging = false;
+      if (movedDist < 6) {
+        const rect = canvas.getBoundingClientRect();
+        handleGlobeClick(e.clientX - rect.left, e.clientY - rect.top);
+      }
+    });
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      zoom = Math.max(0.7, Math.min(2.4, zoom - e.deltaY * 0.001));
+      renderGlobe();
+    }, { passive: false });
+    window.addEventListener("resize", () => { resizeCanvas(); renderGlobe(); });
+
+    function handleGlobeClick(mx, my) {
+      let best = null;
+      let bestDist = Infinity;
+      for (const t of state.tiles) {
+        if (!t.visible || !t.isLand) continue;
+        const d = Math.hypot(t.screenX - mx, t.screenY - my);
+        if (d < t.screenR * 1.15 && d < bestDist) {
+          bestDist = d;
+          best = t;
+        }
+      }
+      if (best) {
+        state.selectedId = best.id;
+        renderGlobe();
+        renderSidePanel();
+      }
+    }
+
+    function isWarTime() {
+      if (state.forceWarTime) return true;
+      const hour = new Date().getHours();
+      return hour >= CONFIG.WAR_START_HOUR && hour < CONFIG.WAR_END_HOUR;
+    }
+
+    function getFacilityName(type) {
+      if (type === "mine") return "폐광산";
+      if (type === "factory") return "폐공장";
+      if (type === "hospital") return "폐병원 (공용)";
+      return "일반 영토";
+    }
+
+    function renderSidePanel() {
+      const infoEl = document.getElementById("tile-info");
+      const actEl = document.getElementById("tile-actions");
+      actEl.innerHTML = "";
+      const t = state.tileMap.get(state.selectedId);
+      if (!t) return;
+
+      const ownerText =
+        t.owner === "me" ? "내 영토" :
+        t.owner === "ai" ? "상대(AI) 영토" :
+        t.owner === "dmz" ? "DMZ (비무장지대)" : "중립(빈 땅)";
+
+      infoEl.innerHTML = `
+        <div class="info-row"><span>위도/경도</span><b>${t.lat.toFixed(1)}°, ${t.lon.toFixed(1)}°</b></div>
+        <div class="info-row"><span>소유</span><b>${ownerText}</b></div>
+        <div class="info-row"><span>시설</span><b>${getFacilityName(t.facility)}</b></div>
+        ${t.facility === "mine" && t.owner === "me"
+          ? `<div class="info-row"><span>채굴 인원</span><b>${t.workers}명 (분당 +${t.workers} 광물)</b></div>`
+          : ""}
+      `;
+
+      if (!state.started && !t.owner) {
+        addBtn(actEl, "이곳을 시작 영토로 선택", "btn-green", () => {
+          t.owner = "me";
+          state.started = true;
+          addLog(`(${t.lat.toFixed(1)}°, ${t.lon.toFixed(1)}°) 영토를 시작 본진으로 선택!`);
+          updateAll();
+        });
+        return;
+      }
+
+      if (t.facility === "hospital" && state.started) {
+        addBtn(actEl, `🏥 폐병원 뽑기 (${CONFIG.HOSPITAL_COST}G)`, "btn-amber", useHospital);
+      }
+
+      if (t.owner === "dmz") {
+        const p = document.createElement("p");
+        p.style.cssText = "font-size:12px; color:#fde68a; margin-top:8px;";
+        p.textContent = "휴전 합의로 생성된 DMZ입니다. 침범할 수 없습니다.";
+        actEl.appendChild(p);
+        return;
+      }
+
+      if (t.owner === null && state.started) {
+        const adj = isAdjacentToMe(t);
+        const btn = addBtn(actEl, `🚩 빈 영토 확장 (${CONFIG.EXPAND_COST}G)`, "btn-green", () => {
+          if (state.gold < CONFIG.EXPAND_COST) return addLog("골드가 부족합니다.");
+          state.gold -= CONFIG.EXPAND_COST;
+          t.owner = "me";
+          addLog("영토를 확장했습니다.");
+          updateAll();
+        });
+        if (!adj) {
+          btn.disabled = true;
+          btn.textContent = "내 영토와 인접해야 확장 가능";
+        }
+      }
+
+      if (t.owner === "ai" && state.started) {
+        const adj = isAdjacentToMe(t);
+        const warBtn = addBtn(actEl, "⚔️ 침략하기 (전쟁 타임 전용)", "btn-red", () => {
+          if (!isWarTime()) return addLog("지금은 평화 시간입니다!");
+          t.owner = "me";
+          addLog(`공격력(${1 + state.weapon})으로 상대 영토 점령!`);
+          updateAll();
+        });
+        if (!adj || !isWarTime()) warBtn.disabled = true;
+
+        const dmzBtn = addBtn(actEl, "🕊️ 상호 기권/휴전 (DMZ 생성)", "btn-amber", () => {
+          t.owner = "dmz";
+          addLog("합의 휴전! DMZ(비무장지대) 생성됨.");
+          updateAll();
+        });
+        if (!adj) dmzBtn.disabled = true;
+      }
+
+      if (t.owner === "me" && t.facility === "mine") {
+        if (t.workers === 0) {
+          addBtn(actEl, `⛏️ 폐광산 인수 (${CONFIG.MINE_COST}G)`, "btn-green", () => {
+            if (state.gold < CONFIG.MINE_COST) return addLog("골드가 부족합니다.");
+            state.gold -= CONFIG.MINE_COST;
+            t.workers = 1;
+            addLog("폐광산을 인수했습니다! (채굴 1명 시작)");
+            updateAll();
+          });
+        } else {
+          const row = document.createElement("div");
+          row.className = "btn-row";
+          addBtn(row, "인원 -1", "", () => { if (t.workers > 1) { t.workers--; updateAll(); } });
+          addBtn(row, "인원 +1", "btn-green", () => { t.workers++; addLog(`광산 인원 ${t.workers}명`); updateAll(); });
+          actEl.appendChild(row);
+        }
+      }
+
+      if (t.owner === "me" && t.facility === "factory") {
+        if (!t.factoryOwned) {
+          addBtn(actEl, `🏭 폐공장 인수 (${CONFIG.FACTORY_COST}G)`, "btn-green", () => {
+            if (state.gold < CONFIG.FACTORY_COST) return addLog("골드가 부족합니다.");
+            state.gold -= CONFIG.FACTORY_COST;
+            t.factoryOwned = true;
+            addLog("폐공장을 인수했습니다!");
+            updateAll();
+          });
+        } else {
+          const row = document.createElement("div");
+          row.className = "btn-row";
+          addBtn(row, `⚔️ 무기 (${CONFIG.CRAFT_ORE_COST}광물)`, "", () => craftItem("weapon"));
+          addBtn(row, `🛡️ 보호구 (${CONFIG.CRAFT_ORE_COST}광물)`, "btn-green", () => craftItem("armor"));
+          actEl.appendChild(row);
+        }
+      }
+    }
+
+    function addBtn(parent, label, cls, onClick) {
+      const btn = document.createElement("button");
+      btn.textContent = label;
+      if (cls) btn.className = cls;
+      btn.addEventListener("click", onClick);
+      parent.appendChild(btn);
+      return btn;
+    }
+
+    function craftItem(type) {
+      if (state.ore < CONFIG.CRAFT_ORE_COST) return addLog("광물이 부족합니다!");
+      state.ore -= CONFIG.CRAFT_ORE_COST;
+      if (type === "weapon") { state.weapon++; addLog("무기 제작 완료!"); }
+      else { state.armor++; addLog("보호구 제작 완료!"); }
+      updateAll();
+    }
+
+    function useHospital() {
+      if (state.gold < CONFIG.HOSPITAL_COST) return addLog("골드가 부족합니다!");
+      state.gold -= CONFIG.HOSPITAL_COST;
+      const r = Math.random() * 100;
+      if (r < 50) { state.gold += 15; addLog("🏥 뽑기: 15골드 획득 (50%)"); }
+      else if (r < 80) { state.gold += 50; addLog("🏥 뽑기: 50골드 획득! (30%)"); }
+      else if (r < 95) { state.gold += 100; addLog("🏥 뽑기: 100골드 대박! (15%)"); }
+      else { state.aArmor++; addLog("🏥 🎉 대성공!! [A급 방어구] 획득! (5%)"); }
+      updateAll();
+    }
+
+    function addLog(msg) {
+      const log = document.getElementById("log");
+      const item = document.createElement("div");
+      item.className = "log-item";
+      const time = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      item.textContent = `[${time}] ${msg}`;
+      log.prepend(item);
+    }
+
+    function updateUI() {
+      document.getElementById("stat-gold").textContent = state.gold;
+      document.getElementById("stat-ore").textContent = state.ore;
+      document.getElementById("stat-weapon").textContent = state.weapon;
+      document.getElementById("stat-armor").textContent = state.armor;
+      document.getElementById("stat-a-armor").textContent = state.aArmor;
+      document.getElementById("stat-tiles").textContent = state.tiles.filter(t => t.owner === "me").length;
+
+      const warEl = document.getElementById("war-status");
+      warEl.textContent = isWarTime() ? "전쟁 타임 (침략 가능)" : "평화 시간 (침략 불가)";
+      warEl.className = isWarTime() ? "war-badge war-on" : "war-badge war-off";
+    }
+
+    function updateAll() {
+      renderGlobe();
+      renderSidePanel();
+      updateUI();
+    }
+
+    setInterval(() => {
+      if (!state.started) return;
+      let mined = 0, myTiles = 0;
+      for (const t of state.tiles) {
+        if (t.owner === "me") {
+          myTiles++;
+          if (t.facility === "mine" && t.workers > 0) mined += t.workers;
+        }
+      }
+      if (mined > 0) { state.ore += mined; addLog(`⛏️ 자동 채굴 완료: 광물 +${mined}개`); }
+      if (myTiles > 0) state.gold += myTiles * CONFIG.PASSIVE_GOLD_PER_TILE;
+      updateUI();
+    }, CONFIG.MINE_INTERVAL_MS);
+
+    document.getElementById("toggle-war-btn").addEventListener("click", () => {
+      state.forceWarTime = !state.forceWarTime;
+      addLog(state.forceWarTime ? "테스트: 전쟁 타임 ON" : "테스트: 전쟁 타임 OFF");
+      updateAll();
+    });
+    document.getElementById("bonus-gold-btn").addEventListener("click", () => {
+      state.gold += 200;
+      addLog("테스트: +200골드 지급");
+      updateUI();
+    });
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initMap);
+    } else {
+      initMap();
+    }
+  </script>
+</body>
+</html>
